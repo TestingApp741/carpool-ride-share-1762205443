@@ -1,0 +1,287 @@
+<header>
+  <h1>Carpool Mobile App Smoke Test</h1>
+  <p>Quick validation of backend API endpoints and frontend integration.</p>
+</header>
+
+<main>
+  <section id="auth-tests" class="test-section">
+    <h2>Authentication Tests</h2>
+    <button id="btn-auth-login" class="test-btn">Test Login API</button>
+    <pre id="result-auth-login" class="test-result" aria-live="polite"></pre>
+
+    <button id="btn-auth-profile" class="test-btn" disabled>Test Profile API</button>
+    <pre id="result-auth-profile" class="test-result" aria-live="polite"></pre>
+  </section>
+
+  <section id="ride-tests" class="test-section">
+    <h2>Ride Management Tests</h2>
+    <button id="btn-ride-create" class="test-btn" disabled>Test Create Ride API</button>
+    <pre id="result-ride-create" class="test-result" aria-live="polite"></pre>
+
+    <button id="btn-ride-search" class="test-btn" disabled>Test Search Rides API</button>
+    <pre id="result-ride-search" class="test-result" aria-live="polite"></pre>
+  </section>
+
+  <section id="notification-tests" class="test-section">
+    <h2>Notification Tests</h2>
+    <button id="btn-notify-send" class="test-btn" disabled>Test Send Notification API</button>
+    <pre id="result-notify-send" class="test-result" aria-live="polite"></pre>
+  </section>
+
+  <section id="summary" class="test-section">
+    <h2>Test Summary</h2>
+    <ul id="test-summary-list" aria-live="polite" role="list"></ul>
+  </section>
+</main>
+
+<footer>
+  <small>© 2024 Carpool Mobile Application Smoke Test</small>
+</footer>
+
+<script>
+  // Utility to update test result and summary
+  function updateResult(id, success, message) {
+    const pre = document.getElementById(id);
+    pre.textContent = message;
+    pre.className = 'test-result ' + (success ? 'success' : 'failure');
+
+    const summaryList = document.getElementById('test-summary-list');
+    const existingItem = summaryList.querySelector(`[data-test="${id}"]`);
+    if (existingItem) {
+      existingItem.textContent = `${id.replace('result-', '').replace(/-/g, ' ')}: ${success ? 'PASS' : 'FAIL'}`;
+      existingItem.className = success ? 'pass' : 'fail';
+    } else {
+      const li = document.createElement('li');
+      li.setAttribute('data-test', id);
+      li.textContent = `${id.replace('result-', '').replace(/-/g, ' ')}: ${success ? 'PASS' : 'FAIL'}`;
+      li.className = success ? 'pass' : 'fail';
+      summaryList.appendChild(li);
+    }
+  }
+
+  // Fetch wrapper with error handling
+  async function fetchJson(url, options = {}) {
+    try {
+      const res = await fetch(url, options);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} - ${res.statusText}`);
+      }
+      return await res.json();
+    } catch (err) {
+      throw new Error(err.message);
+    }
+  }
+
+  // Authentication login test
+  async function testLogin() {
+    const btn = document.getElementById('btn-auth-login');
+    btn.disabled = true;
+    updateResult('result-auth-login', false, 'Running login test...');
+    try {
+      // Example credentials for smoke test (should be test account)
+      const response = await fetchJson('/api/auth/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({email: 'testuser@example.com', password: 'TestPass123'})
+      });
+      if (response.token) {
+        updateResult('result-auth-login', true, 'Login successful. Token received.');
+        // Enable dependent tests
+        document.getElementById('btn-auth-profile').disabled = false;
+        document.getElementById('btn-ride-create').disabled = false;
+        document.getElementById('btn-ride-search').disabled = false;
+        document.getElementById('btn-notify-send').disabled = false;
+        // Store token for subsequent tests
+        window.smokeTestToken = response.token;
+      } else {
+        updateResult('result-auth-login', false, 'Login failed: No token received.');
+      }
+    } catch (err) {
+      updateResult('result-auth-login', false, `Login failed: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // Profile API test
+  async function testProfile() {
+    const btn = document.getElementById('btn-auth-profile');
+    btn.disabled = true;
+    updateResult('result-auth-profile', false, 'Fetching user profile...');
+    try {
+      const response = await fetchJson('/api/auth/profile', {
+        headers: {Authorization: `Bearer ${window.smokeTestToken}`}
+      });
+      if (response.email) {
+        updateResult('result-auth-profile', true, `Profile loaded: ${response.email}`);
+      } else {
+        updateResult('result-auth-profile', false, 'Profile fetch failed: Invalid response.');
+      }
+    } catch (err) {
+      updateResult('result-auth-profile', false, `Profile fetch failed: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // Create ride test
+  async function testCreateRide() {
+    const btn = document.getElementById('btn-ride-create');
+    btn.disabled = true;
+    updateResult('result-ride-create', false, 'Creating test ride...');
+    try {
+      const rideData = {
+        origin: "Test Origin",
+        destination: "Test Destination",
+        departure_time: new Date(Date.now() + 3600000).toISOString(), // 1 hour from now
+        seats_available: 3
+      };
+      const response = await fetchJson('/api/rides/create', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${window.smokeTestToken}`
+        },
+        body: JSON.stringify(rideData)
+      });
+      if (response.ride_id) {
+        updateResult('result-ride-create', true, `Ride created with ID: ${response.ride_id}`);
+        window.smokeTestRideId = response.ride_id;
+      } else {
+        updateResult('result-ride-create', false, 'Ride creation failed: No ride ID returned.');
+      }
+    } catch (err) {
+      updateResult('result-ride-create', false, `Ride creation failed: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // Search rides test
+  async function testSearchRides() {
+    const btn = document.getElementById('btn-ride-search');
+    btn.disabled = true;
+    updateResult('result-ride-search', false, 'Searching for rides...');
+    try {
+      const params = new URLSearchParams({
+        origin: 'Test Origin',
+        destination: 'Test Destination',
+        departure_after: new Date().toISOString()
+      });
+      const response = await fetchJson(`/api/rides/search?${params.toString()}`, {
+        headers: {Authorization: `Bearer ${window.smokeTestToken}`}
+      });
+      if (Array.isArray(response.rides)) {
+        updateResult('result-ride-search', true, `Found ${response.rides.length} rides.`);
+      } else {
+        updateResult('result-ride-search', false, 'Ride search failed: Invalid response.');
+      }
+    } catch (err) {
+      updateResult('result-ride-search', false, `Ride search failed: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // Send notification test
+  async function testSendNotification() {
+    const btn = document.getElementById('btn-notify-send');
+    btn.disabled = true;
+    updateResult('result-notify-send', false, 'Sending test notification...');
+    try {
+      const notificationPayload = {
+        user_id: 'testuser',
+        message: 'Smoke test notification'
+      };
+      const response = await fetchJson('/api/notifications/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${window.smokeTestToken}`
+        },
+        body: JSON.stringify(notificationPayload)
+      });
+      if (response.status === 'sent') {
+        updateResult('result-notify-send', true, 'Notification sent successfully.');
+      } else {
+        updateResult('result-notify-send', false, 'Notification send failed: Unexpected response.');
+      }
+    } catch (err) {
+      updateResult('result-notify-send', false, `Notification send failed: ${err.message}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // Attach event listeners
+  document.getElementById('btn-auth-login').addEventListener('click', testLogin);
+  document.getElementById('btn-auth-profile').addEventListener('click', testProfile);
+  document.getElementById('btn-ride-create').addEventListener('click', testCreateRide);
+  document.getElementById('btn-ride-search').addEventListener('click', testSearchRides);
+  document.getElementById('btn-notify-send').addEventListener('click', testSendNotification);
+</script>
+
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    margin: 1rem;
+    background: #f9f9f9;
+    color: #222;
+  }
+  header, footer {
+    text-align: center;
+    margin-bottom: 1rem;
+  }
+  h1, h2 {
+    color: #004d99;
+  }
+  .test-section {
+    background: #fff;
+    border: 1px solid #ddd;
+    padding: 1rem;
+    margin-bottom: 1rem;
+    border-radius: 4px;
+  }
+  .test-btn {
+    background-color: #007bff;
+    border: none;
+    color: white;
+    padding: 0.5rem 1rem;
+    margin: 0.5rem 0;
+    border-radius: 3px;
+    cursor: pointer;
+    font-size: 1rem;
+  }
+  .test-btn:disabled {
+    background-color: #a0a0a0;
+    cursor: not-allowed;
+  }
+  .test-result {
+    background: #eee;
+    border-radius: 3px;
+    padding: 0.5rem;
+    white-space: pre-wrap;
+    min-height: 2rem;
+    margin-top: 0.25rem;
+  }
+  .test-result.success {
+    color: #155724;
+    background-color: #d4edda;
+    border: 1px solid #c3e6cb;
+  }
+  .test-result.failure {
+    color: #721c24;
+    background-color: #f8d7da;
+    border: 1px solid #f5c6cb;
+  }
+  #test-summary-list {
+    list-style: none;
+    padding-left: 0;
+  }
+  #test-summary-list li.pass {
+    color: #155724;
+  }
+  #test-summary-list li.fail {
+    color: #721c24;
+  }
+</style>
